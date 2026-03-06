@@ -1,7 +1,7 @@
 const db = require('./db.cjs');
-const { getSetting } = require('./tariff.cjs');
-const { calculateAmount } = require('./tariff.cjs');
+const { getSetting, calculateAmount } = require('./tariff.cjs');
 const vps = require('./vps.cjs');
+const { syncWhitelist } = require('./monday-sync.cjs');
 
 // Auto-expire sessions older than threshold
 function expireSessions() {
@@ -12,7 +12,6 @@ function expireSessions() {
   ).run(hours);
   if (expired.changes > 0) {
     console.log(`[CRON] Expired ${expired.changes} sessions (>${hours}h)`);
-    // Generate tickets for expired unpaid
     const expiredSessions = db.prepare(
       `SELECT * FROM sessions WHERE payment_status = 'expired' AND id NOT IN (SELECT COALESCE(session_id,0) FROM tickets WHERE reason = 'OVERSTAY')`
     ).all();
@@ -29,20 +28,43 @@ function retryVpsPushes() {
   vps.retryPushes(db);
 }
 
+// Monday.com whitelist sync
+async function runMondaySync() {
+  try {
+    const result = await syncWhitelist();
+    if (result.synced) {
+      console.log(`[CRON] Monday sync: +${result.added} added, ~${result.updated} updated`);
+    }
+  } catch (err) {
+    console.error(`[CRON] Monday sync error: ${err.message}`);
+  }
+}
+
 function startCron() {
-  // Run every 5 minutes
+  // Session expiry + VPS retry: every 5 minutes
   setInterval(() => {
     expireSessions();
     retryVpsPushes();
   }, 5 * 60 * 1000);
 
-  // Initial run
+  // Monday.com sync: every 15 minutes
+  const syncInterval = parseInt(getSetting('monday.sync_interval_minutes') || '15');
+  setInterval(() => {
+    runMondaySync();
+  }, syncInterval * 60 * 1000);
+
+  // Initial runs
   setTimeout(() => {
     expireSessions();
     retryVpsPushes();
   }, 10000);
 
-  console.log('[CRON] Background tasks started');
+  // Initial Monday sync after 15s
+  setTimeout(() => {
+    runMondaySync();
+  }, 15000);
+
+  console.log(`[CRON] Background tasks started (Monday sync every ${syncInterval}min)`);
 }
 
-module.exports = { startCron, expireSessions };
+module.exports = { startCron, expireSessions, runMondaySync };

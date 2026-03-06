@@ -308,3 +308,27 @@ router.get('/stats', (req, res) => {
 });
 
 module.exports = router;
+
+// --- Monday.com Sync ---
+const { syncWhitelist } = require('./monday-sync.cjs');
+
+router.post('/monday/sync', async (req, res) => {
+  try {
+    const result = await syncWhitelist();
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/monday/status', (req, res) => {
+  const mondayItems = db.prepare("SELECT COUNT(*) as c FROM whitelist WHERE source LIKE 'monday-%' AND active = 1").get().c;
+  const lastSync = db.prepare("SELECT created_at FROM events_log WHERE type = 'MONDAY_SYNC' ORDER BY created_at DESC LIMIT 1").get();
+  res.json({ 
+    enabled: getSetting('monday.enabled') === 'true',
+    board_id: getSetting('monday.board_id'),
+    synced_count: mondayItems,
+    last_sync: lastSync?.created_at || null,
+    interval_minutes: parseInt(getSetting('monday.sync_interval_minutes') || '15'),
+  });
+});

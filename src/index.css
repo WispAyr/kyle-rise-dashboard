@@ -1,18 +1,98 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&display=swap');
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 
 :root {
-  font-family: 'Inter', sans-serif;
+  --bg-deep: #060b18;
+  --bg-surface: #0a1128;
+  --bg-card: #0d1530;
+  --bg-card-hover: #111b3a;
+  --border-subtle: rgba(56, 189, 248, 0.08);
+  --border-active: rgba(56, 189, 248, 0.25);
+  --accent-cyan: #22d3ee;
+  --accent-teal: #2dd4bf;
+  --accent-amber: #fbbf24;
+  --accent-emerald: #34d399;
+  --accent-red: #f87171;
+  --accent-purple: #a78bfa;
+  --glow-cyan: 0 0 20px rgba(34, 211, 238, 0.15);
+  --glow-amber: 0 0 20px rgba(251, 191, 36, 0.15);
+  --glow-emerald: 0 0 20px rgba(52, 211, 153, 0.15);
+  --glow-red: 0 0 20px rgba(248, 113, 113, 0.15);
+  font-family: 'Outfit', system-ui, sans-serif;
 }
 
 body {
   margin: 0;
-  background: #030712;
-  color: #e5e7eb;
+  background: var(--bg-deep);
+  color: #c8d6e5;
+  -webkit-font-smoothing: antialiased;
 }
 
 * { box-sizing: border-box; }
 
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: #111827; }
-::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.15); border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.3); }
+
+.glass-card {
+  background: linear-gradient(135deg, rgba(13, 21, 48, 0.8), rgba(10, 17, 40, 0.6));
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.glass-card:hover { border-color: var(--border-active); }
+
+.metric-glow-cyan { text-shadow: 0 0 24px rgba(34, 211, 238, 0.4); }
+.metric-glow-amber { text-shadow: 0 0 24px rgba(251, 191, 36, 0.4); }
+.metric-glow-emerald { text-shadow: 0 0 24px rgba(52, 211, 153, 0.4); }
+.metric-glow-red { text-shadow: 0 0 24px rgba(248, 113, 113, 0.4); }
+.metric-glow-blue { text-shadow: 0 0 24px rgba(96, 165, 250, 0.4); }
+.metric-glow-green { text-shadow: 0 0 24px rgba(74, 222, 128, 0.4); }
+
+.tabular-nums { font-variant-numeric: tabular-nums; }
+.font-mono { font-family: 'JetBrains Mono', monospace; }
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.activity-enter { animation: slideIn 0.4s ease-out; }
+
+@keyframes barrierPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+.barrier-active { animation: barrierPulse 2s ease-in-out infinite; }
+
+.gauge-gradient-green { background: linear-gradient(90deg, #059669, #34d399); }
+.gauge-gradient-yellow { background: linear-gradient(90deg, #d97706, #fbbf24); }
+.gauge-gradient-amber { background: linear-gradient(90deg, #ea580c, #fb923c); }
+.gauge-gradient-red { background: linear-gradient(90deg, #dc2626, #f87171); }
+
+.ops-table tbody tr { transition: background-color 0.15s ease; }
+.ops-table tbody tr:nth-child(even) { background: rgba(13, 21, 48, 0.3); }
+.ops-table tbody tr:hover { background: rgba(34, 211, 238, 0.04); }
+.ops-table thead th { position: sticky; top: 0; background: var(--bg-card); z-index: 5; }
+
+.toggle-track { transition: background-color 0.2s ease; }
+.toggle-thumb { transition: transform 0.2s ease; }
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--accent-cyan) !important;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.1);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.15), rgba(34, 211, 238, 0.05));
+  border: 1px solid rgba(34, 211, 238, 0.3);
+  color: var(--accent-cyan);
+  transition: all 0.2s ease;
+}
+.btn-primary:hover {
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.25), rgba(34, 211, 238, 0.1));
+  border-color: rgba(34, 211, 238, 0.5);
+  box-shadow: 0 0 16px rgba(34, 211, 238, 0.15);
+}
