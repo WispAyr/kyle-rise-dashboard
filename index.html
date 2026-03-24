@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kyle Car Parks — Live Occupancy</title>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --card: #111827;
+    --card-border: #1e293b;
+    --cyan: #06d6f2;
+    --cyan-dim: #06d6f233;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --text: #e2e8f0;
+    --text-dim: #64748b;
+    --mono: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; padding: 16px; }
+
+  .header { display: flex; align-items: center; justify-content: space-between; padding: 12px 0 20px; border-bottom: 1px solid var(--card-border); margin-bottom: 20px; flex-wrap: wrap; gap: 8px; }
+  .header h1 { font-size: 1.2rem; font-weight: 600; letter-spacing: 0.5px; }
+  .header h1 span { color: var(--cyan); }
+  .pulse-wrap { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; color: var(--text-dim); }
+  .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  /* Combined totals banner */
+  .totals-banner { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .total-stat { background: var(--card); border: 1px solid var(--card-border); border-radius: 8px; padding: 14px 16px; text-align: center; }
+  .total-stat .label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); margin-bottom: 4px; }
+  .total-stat .value { font-family: var(--mono); font-size: 1.8rem; font-weight: 700; transition: all 0.4s ease; }
+  .total-stat .sub { font-size: 0.7rem; color: var(--text-dim); margin-top: 2px; }
+
+  /* Park sections */
+  .park-section { margin-bottom: 24px; }
+  .park-title { font-size: 0.9rem; font-weight: 600; color: var(--cyan); margin-bottom: 12px; padding-left: 4px; display: flex; align-items: center; gap: 8px; }
+  .park-title .tag { font-size: 0.6rem; background: var(--cyan-dim); color: var(--cyan); padding: 2px 8px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  /* Floor / park cards */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 18px; position: relative; overflow: hidden; }
+  .card.green { border-left: 3px solid var(--green); }
+  .card.amber { border-left: 3px solid var(--amber); }
+  .card.red { border-left: 3px solid var(--red); }
+  .card .floor-name { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); margin-bottom: 8px; }
+  .card .occupancy { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; }
+  .card .occupancy .count { font-family: var(--mono); font-size: 2.2rem; font-weight: 700; line-height: 1; transition: all 0.4s ease; }
+  .card .occupancy .cap { font-family: var(--mono); font-size: 1rem; color: var(--text-dim); }
+  .card .available { font-size: 0.8rem; margin-bottom: 10px; }
+  .card .available strong { font-family: var(--mono); }
+
+  /* Fill bar */
+  .fill-bar { height: 6px; background: #1e293b; border-radius: 3px; overflow: hidden; }
+  .fill-bar .fill { height: 100%; border-radius: 3px; transition: width 0.6s ease, background 0.4s ease; }
+
+  /* Dual grid layout */
+  .dual-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+  @media (max-width: 768px) { .dual-grid { grid-template-columns: 1fr; } }
+
+  /* Hourly chart */
+  .chart-section { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 18px; margin-bottom: 20px; }
+  .chart-section h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); margin-bottom: 14px; }
+  .chart { display: flex; align-items: flex-end; gap: 3px; height: 100px; }
+  .chart-bar-group { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .chart-bars { display: flex; gap: 2px; align-items: flex-end; height: 80px; width: 100%; }
+  .chart-bar { flex: 1; border-radius: 2px 2px 0 0; transition: height 0.4s ease; min-width: 4px; }
+  .chart-bar.entry { background: var(--cyan); }
+  .chart-bar.exit { background: var(--amber); opacity: 0.7; }
+  .chart-label { font-size: 0.55rem; color: var(--text-dim); font-family: var(--mono); }
+
+  /* Events feed */
+  .events { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 18px; }
+  .events h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); margin-bottom: 12px; }
+  .event-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #1e293b22; font-size: 0.78rem; }
+  .event-row:last-child { border-bottom: none; }
+  .event-time { font-family: var(--mono); color: var(--text-dim); font-size: 0.7rem; }
+  .event-barrier { color: var(--cyan); font-family: var(--mono); font-size: 0.7rem; }
+  .event-dir { font-size: 0.65rem; padding: 1px 6px; border-radius: 8px; font-weight: 600; }
+  .event-dir.entry { background: #10b98122; color: var(--green); }
+  .event-dir.exit { background: #f59e0b22; color: var(--amber); }
+
+  /* Visitor analytics */
+  .visitors-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+  @media (max-width: 768px) { .visitors-grid { grid-template-columns: 1fr; } }
+  .visitor-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 10px; padding: 18px; }
+  .visitor-card h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); margin-bottom: 14px; }
+  .visitor-stat { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #1e293b44; }
+  .visitor-stat:last-child { border-bottom: none; }
+  .visitor-stat .vl { font-size: 0.8rem; }
+  .visitor-stat .vv { font-family: var(--mono); font-size: 1.1rem; font-weight: 600; }
+  .visitor-stat .vpct { font-family: var(--mono); font-size: 0.7rem; color: var(--text-dim); }
+  .regular-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #1e293b22; font-size: 0.78rem; }
+  .regular-row:last-child { border-bottom: none; }
+  .regular-vrm { font-family: var(--mono); color: var(--text-dim); }
+  .regular-visits { font-family: var(--mono); color: var(--cyan); }
+
+  /* Coming soon */
+  .coming-soon { border: 1px dashed var(--card-border); border-radius: 10px; padding: 20px; text-align: center; color: var(--text-dim); font-size: 0.8rem; margin-top: 12px; }
+  .coming-soon span { color: var(--cyan); }
+
+  /* Error state */
+  .error-banner { background: #ef444422; border: 1px solid var(--red); border-radius: 8px; padding: 10px 16px; margin-bottom: 16px; font-size: 0.8rem; color: var(--red); display: none; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1><span>PARKWISE</span> &mdash; Kyle Rise &amp; Surface</h1>
+  <div class="pulse-wrap">
+    <div class="pulse" id="pulse"></div>
+    <span id="lastUpdate">Connecting...</span>
+  </div>
+</div>
+
+<div class="error-banner" id="errorBanner"></div>
+
+<!-- Combined totals -->
+<div class="totals-banner" id="totalsBanner">
+  <div class="total-stat">
+    <div class="label">Total Occupied</div>
+    <div class="value" id="totalOccupied">—</div>
+    <div class="sub" id="totalCap"></div>
+  </div>
+  <div class="total-stat">
+    <div class="label">Total Available</div>
+    <div class="value" id="totalAvailable" style="color:var(--green)">—</div>
+    <div class="sub">across all sites</div>
+  </div>
+  <div class="total-stat">
+    <div class="label">Entries Today</div>
+    <div class="value" id="totalEntries" style="color:var(--cyan)">—</div>
+    <div class="sub">all barriers + ANPR</div>
+  </div>
+  <div class="total-stat">
+    <div class="label">Exits Today</div>
+    <div class="value" id="totalExits" style="color:var(--amber)">—</div>
+    <div class="sub">all barriers + ANPR</div>
+  </div>
+</div>
+
+<!-- Two park sections side by side -->
+<div class="dual-grid">
+  <!-- Kyle Rise Multi-Storey -->
+  <div class="park-section">
+    <div class="park-title">Kyle Rise Multi-Storey <span class="tag">Barriers</span></div>
+    <div class="cards" id="riseCards"></div>
+    <div class="coming-soon">More floors <span>coming soon</span> — structure continues to 3F</div>
+  </div>
+
+  <!-- Kyle Surface -->
+  <div class="park-section">
+    <div class="park-title">Kyle Surface <span class="tag">ANPR</span></div>
+    <div class="cards" id="surfaceCards"></div>
+  </div>
+</div>
+
+<!-- Hourly charts -->
+<div class="dual-grid">
+  <div class="chart-section">
+    <h3>Kyle Rise — Hourly Traffic</h3>
+    <div class="chart" id="riseChart"></div>
+  </div>
+  <div class="chart-section">
+    <h3>Kyle Surface — Hourly Traffic</h3>
+    <div class="chart" id="surfaceChart"></div>
+  </div>
+</div>
+
+<!-- Events feeds -->
+<div class="dual-grid">
+  <div class="events">
+    <h3>Kyle Rise — Recent Events</h3>
+    <div id="riseEvents"><div class="event-row" style="color:var(--text-dim)">Loading...</div></div>
+  </div>
+  <div class="events">
+    <h3>Kyle Surface — Recent Events</h3>
+    <div id="surfaceEvents"><div class="event-row" style="color:var(--text-dim)">Loading...</div></div>
+  </div>
+</div>
+
+<!-- Visitor Analytics -->
+<div class="visitors-grid">
+  <div class="visitor-card">
+    <h3>Visitor Breakdown — Today</h3>
+    <div id="visitorStats"><div style="color:var(--text-dim);font-size:0.8rem">Loading...</div></div>
+  </div>
+  <div class="visitor-card">
+    <h3>Top Regulars (30 days)</h3>
+    <div id="topRegulars"><div style="color:var(--text-dim);font-size:0.8rem">Loading...</div></div>
+  </div>
+</div>
+
+<!-- Vehicle Status Breakdown -->
+<div class="visitors-grid">
+  <div class="visitor-card">
+    <h3>🚗 Vehicle Status — Today</h3>
+    <div id="vehicleStatus"><div style="color:var(--text-dim);font-size:0.8rem">Loading...</div></div>
+  </div>
+  <div class="visitor-card">
+    <h3>💳 Payment Providers — Today (Surface)</h3>
+    <div id="paymentProviders"><div style="color:var(--text-dim);font-size:0.8rem">Loading...</div></div>
+  </div>
+</div>
+
+<!-- Multi-Storey Payments & Passes -->
+<div class="visitors-grid">
+  <div class="visitor-card">
+    <h3>🏢 Kyle Rise Multi — Payments Today</h3>
+    <div id="multiPayments"><div style="color:var(--text-dim);font-size:0.8rem">Loading...</div></div>
+  </div>
+  <div class="visitor-card">
+    <h3>🎫 Kyle Rise Multi — Passes & Permits</h3>
+    <div id="multiPasses"><div style="color:var(--text-dim);font-size:0.8rem">Loading...</div></div>
+  </div>
+</div>
+
+<script>
+// ── Floor Configuration ──
+const floors = [
+  { id: 'gf', name: 'Ground Floor', capacity: 37, hatched: 0, entryBarrier: 'krs-gf', exitBarrier: 'krs-gf' },
+  { id: '1f', name: 'First Floor', capacity: 28, hatched: 3, entryBarrier: 'krs-1f-entry', exitBarrier: 'krs-1f-exit' },
+];
+
+const SURFACE_CAPACITY = 70;
+const TOTAL_CAPACITY = floors.reduce((s, f) => s + f.capacity, 0) + SURFACE_CAPACITY;
+
+// ── State ──
+let riseState = { floors: {}, totalEntries: 0, totalExits: 0, hourly: {}, events: [] };
+let surfaceState = { current: 0, entries: 0, exits: 0, hourly: {}, events: [] };
+
+// ── Helpers ──
+function statusColor(pct) { return pct > 0.9 ? 'red' : pct > 0.75 ? 'amber' : 'green'; }
+function statusCSSColor(pct) { return pct > 0.9 ? 'var(--red)' : pct > 0.75 ? 'var(--amber)' : 'var(--green)'; }
+function timeStr(iso) { const d = new Date(iso); return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+function todayStr() { return new Date().toISOString().slice(0, 10); }
+
+function showError(msg) { const el = document.getElementById('errorBanner'); el.textContent = msg; el.style.display = 'block'; }
+function hideError() { document.getElementById('errorBanner').style.display = 'none'; }
+
+// ── Fetch Barrier Data (Kyle Rise) ──
+async function fetchBarrierData() {
+  try {
+    const resp = await fetch('/api/log?limit=2000');
+    const data = await resp.json();
+    const today = todayStr();
+
+    // Reset counts
+    const floorCounts = {};
+    const hourly = {};
+    const events = [];
+    let totalEntries = 0, totalExits = 0;
+
+    for (const f of floors) floorCounts[f.id] = { entries: 0, exits: 0 };
+
+    // Process entries (newest first from API, we process all)
+    for (const entry of data.entries) {
+      if (entry.type !== 'lift') continue;
+      if (!entry.time.startsWith(today)) continue;
+
+      const hour = new Date(entry.time).getHours();
+      const barrier = entry.barrier;
+
+      // Determine direction: use source field for GF shared barrier
+      // krs-1f-entry = 1F entry, krs-1f-exit = 1F exit
+      // krs-gf = source='exit' means GF exit (Hik camera), else GF entry (IceCloud bollard)
+      const source = entry.source || null;
+      let isEntry = true;
+      let floorId = null;
+
+      // Handle both old (krs-1f-entry/krs-gf) and new (krs-entry/krs-combo) barrier IDs
+      if (barrier === 'krs-1f-entry' || barrier === 'krs-entry') { isEntry = true; floorId = '1f'; }
+      else if (barrier === 'krs-1f-exit' || barrier === 'krs-exit') { isEntry = false; floorId = '1f'; }
+      else if (barrier === 'krs-gf' || barrier === 'krs-combo') {
+        isEntry = (source !== 'exit');
+        floorId = 'gf';
+      }
+
+      if (floorId && floorCounts[floorId]) {
+        if (isEntry) { floorCounts[floorId].entries++; totalEntries++; }
+        else { floorCounts[floorId].exits++; totalExits++; }
+        if (!hourly[hour]) hourly[hour] = { entries: 0, exits: 0 };
+        hourly[hour][isEntry ? 'entries' : 'exits']++;
+      }
+
+      if (events.length < 10) {
+        events.push({ time: entry.time, barrier, details: entry.details, source });
+      }
+    }
+
+    // For GF with shared barrier: exits come through the same barrier
+    // We know total entries into the building = krs-gf entries + krs-1f-entry entries
+    // Total exits = krs-1f-exit exits
+    // GF cars exit via krs-gf but we count those as entries too (can't distinguish)
+    // Best approach: total building occupancy = all entries (krs-gf + 1f-entry) - all exits (1f-exit)
+    // Then split: 1F occupancy = 1f-entry - 1f-exit. GF occupancy = total - 1F
+    // This is more accurate!
+
+    const totalBuilding = totalEntries - totalExits;
+    const firstFloor = floorCounts['1f'].entries - floorCounts['1f'].exits;
+    const groundFloor = totalBuilding - Math.max(0, firstFloor);
+
+    riseState = {
+      floors: {
+        gf: { current: Math.max(0, groundFloor) },
+        '1f': { current: Math.max(0, firstFloor) },
+      },
+      totalEntries, totalExits, hourly, events,
+    };
+    hideError();
+  } catch (err) {
+    showError('Barrier API: ' + err.message);
+  }
+}
+
+// ── Fetch Surface Data ──
+async function fetchSurfaceData() {
+  try {
+    const resp = await fetch('/api/surface/today');
+    const data = await resp.json();
+    surfaceState = {
+      current: Math.min(Math.max(0, data.current), SURFACE_CAPACITY),
+      entries: data.entries,
+      exits: data.exits,
+      hourly: data.hourly || {},
+      events: data.recentEvents || [],
+    };
+  } catch (err) {
+    showError('Surface API: ' + err.message);
+  }
+}
+
+// ── Fetch Visitors ──
+async function fetchVisitors() {
+  try {
+    const resp = await fetch('/api/visitors/today');
+    return await resp.json();
+  } catch { return null; }
+}
+
+// ── Render ──
+function renderFloorCard(floor, current) {
+  const usable = floor.capacity - floor.hatched;
+  const clamped = Math.min(Math.max(0, current), usable);
+  const available = usable - clamped;
+  const pct = clamped / usable;
+  const color = statusColor(pct);
+  const hatchNote = floor.hatched > 0 ? ` <span style="color:var(--text-dim);font-size:0.65rem">(${floor.hatched} hatched)</span>` : '';
+
+  return `<div class="card ${color}">
+    <div class="floor-name">${floor.name}${hatchNote}</div>
+    <div class="occupancy">
+      <span class="count" style="color:${statusCSSColor(pct)}">${clamped}</span>
+      <span class="cap">/ ${usable}</span>
+    </div>
+    <div class="available"><strong style="color:${available > 0 ? 'var(--green)' : 'var(--red)'}">${available}</strong> spaces available</div>
+    <div class="fill-bar"><div class="fill" style="width:${pct * 100}%;background:${statusCSSColor(pct)}"></div></div>
+  </div>`;
+}
+
+function renderSurfaceCard() {
+  const current = surfaceState.current;
+  const pct = current / SURFACE_CAPACITY;
+  const color = statusColor(pct);
+  const available = SURFACE_CAPACITY - current;
+
+  return `<div class="card ${color}">
+    <div class="floor-name">Surface Level</div>
+    <div class="occupancy">
+      <span class="count" style="color:${statusCSSColor(pct)}">${current}</span>
+      <span class="cap">/ ${SURFACE_CAPACITY}</span>
+    </div>
+    <div class="available"><strong style="color:${available > 0 ? 'var(--green)' : 'var(--red)'}">${available}</strong> spaces available</div>
+    <div class="fill-bar"><div class="fill" style="width:${pct * 100}%;background:${statusCSSColor(pct)}"></div></div>
+    <div style="margin-top:8px;font-size:0.65rem;color:var(--text-dim)">
+      ↑ ${surfaceState.entries} in &nbsp; ↓ ${surfaceState.exits} out today
+    </div>
+  </div>`;
+}
+
+function renderChart(containerId, hourlyData) {
+  const container = document.getElementById(containerId);
+  let maxVal = 1;
+  for (let h = 0; h < 24; h++) {
+    const d = hourlyData[h] || { entries: 0, exits: 0 };
+    maxVal = Math.max(maxVal, d.entries, d.exits);
+  }
+
+  let html = '';
+  for (let h = 0; h < 24; h++) {
+    const d = hourlyData[h] || { entries: 0, exits: 0 };
+    const eH = (d.entries / maxVal) * 76;
+    const xH = (d.exits / maxVal) * 76;
+    html += `<div class="chart-bar-group">
+      <div class="chart-bars">
+        <div class="chart-bar entry" style="height:${Math.max(eH, d.entries ? 2 : 0)}px" title="${d.entries} entries"></div>
+        <div class="chart-bar exit" style="height:${Math.max(xH, d.exits ? 2 : 0)}px" title="${d.exits} exits"></div>
+      </div>
+      <div class="chart-label">${h % 3 === 0 ? h.toString().padStart(2, '0') : ''}</div>
+    </div>`;
+  }
+  container.innerHTML = html;
+}
+
+function renderEvents(containerId, events, isBarrier) {
+  const container = document.getElementById(containerId);
+  if (!events.length) { container.innerHTML = '<div class="event-row" style="color:var(--text-dim)">No events today</div>'; return; }
+
+  container.innerHTML = events.map(e => {
+    if (isBarrier) {
+      const isEntry = e.barrier === 'krs-1f-entry' || e.barrier === 'krs-entry' || ((e.barrier === 'krs-gf' || e.barrier === 'krs-combo') && e.source !== 'exit');
+      return `<div class="event-row">
+        <span class="event-time">${timeStr(e.time)}</span>
+        <span class="event-barrier">${e.barrier}</span>
+        <span class="event-dir ${isEntry ? 'entry' : 'exit'}">${isEntry ? '↑ IN' : '↓ OUT'}</span>
+      </div>`;
+    } else {
+      return `<div class="event-row">
+        <span class="event-time">${timeStr(e.time)}</span>
+        <span class="event-barrier">${e.vrm}</span>
+        <span class="event-dir ${e.direction === 'ENTRY' ? 'entry' : 'exit'}">${e.direction === 'ENTRY' ? '↑ IN' : '↓ OUT'}</span>
+      </div>`;
+    }
+  }).join('');
+}
+
+function renderVisitors(data) {
+  if (!data || data.total === 0) {
+    document.getElementById('visitorStats').innerHTML = '<div style="color:var(--text-dim);font-size:0.8rem">No visitors recorded today</div>';
+    document.getElementById('topRegulars').innerHTML = '<div style="color:var(--text-dim);font-size:0.8rem">—</div>';
+    return;
+  }
+
+  document.getElementById('visitorStats').innerHTML = `
+    <div class="visitor-stat">
+      <span class="vl">🆕 New Visitors</span>
+      <span><span class="vv" style="color:var(--cyan)">${data.new}</span> <span class="vpct">${data.newPct}%</span></span>
+    </div>
+    <div class="visitor-stat">
+      <span class="vl">🔄 Returning</span>
+      <span><span class="vv" style="color:var(--amber)">${data.returning}</span> <span class="vpct">${data.returningPct}%</span></span>
+    </div>
+    <div class="visitor-stat">
+      <span class="vl">⭐ Regulars</span>
+      <span><span class="vv" style="color:var(--green)">${data.regular}</span> <span class="vpct">${data.regularPct}%</span></span>
+    </div>
+    <div class="visitor-stat">
+      <span class="vl">Total Unique VRMs</span>
+      <span class="vv">${data.total}</span>
+    </div>
+  `;
+
+  if (data.topRegulars && data.topRegulars.length) {
+    document.getElementById('topRegulars').innerHTML = data.topRegulars.map((r, i) =>
+      `<div class="regular-row">
+        <span class="regular-vrm">${i + 1}. ${r.vrm}</span>
+        <span class="regular-visits">${r.visits} visits</span>
+      </div>`
+    ).join('');
+  } else {
+    document.getElementById('topRegulars').innerHTML = '<div style="color:var(--text-dim);font-size:0.8rem">No regulars today</div>';
+  }
+}
+
+function renderAll() {
+  // Rise floor cards
+  document.getElementById('riseCards').innerHTML = floors.map(f =>
+    renderFloorCard(f, riseState.floors[f.id]?.current || 0)
+  ).join('');
+
+  // Surface card
+  document.getElementById('surfaceCards').innerHTML = renderSurfaceCard();
+
+  // Combined totals
+  const riseOccupied = floors.reduce((s, f) => s + Math.min(Math.max(0, riseState.floors[f.id]?.current || 0), f.capacity - f.hatched), 0);
+  const totalOccupied = riseOccupied + surfaceState.current;
+  const totalAvailable = TOTAL_CAPACITY - totalOccupied;
+  const allEntries = riseState.totalEntries + surfaceState.entries;
+  const allExits = riseState.totalExits + surfaceState.exits;
+
+  document.getElementById('totalOccupied').textContent = totalOccupied;
+  document.getElementById('totalOccupied').style.color = statusCSSColor(totalOccupied / TOTAL_CAPACITY);
+  document.getElementById('totalCap').textContent = `of ${TOTAL_CAPACITY} total spaces`;
+  document.getElementById('totalAvailable').textContent = totalAvailable;
+  document.getElementById('totalEntries').textContent = allEntries;
+  document.getElementById('totalExits').textContent = allExits;
+
+  // Charts
+  renderChart('riseChart', riseState.hourly);
+  renderChart('surfaceChart', surfaceState.hourly);
+
+  // Events
+  renderEvents('riseEvents', riseState.events, true);
+  renderEvents('surfaceEvents', surfaceState.events, false);
+
+  // Timestamp
+  document.getElementById('lastUpdate').textContent = 'Updated ' + new Date().toLocaleTimeString('en-GB');
+}
+
+// ── Fetch Vehicle Status ──
+async function fetchVehicleStatus() {
+  try {
+    const resp = await fetch('/api/vehicle-status/today');
+    return await resp.json();
+  } catch { return null; }
+}
+
+function renderVehicleStatus(data) {
+  if (!data || data.total === 0) {
+    document.getElementById('vehicleStatus').innerHTML = '<div style="color:var(--text-dim);font-size:0.8rem">No data</div>';
+    document.getElementById('paymentProviders').innerHTML = '<div style="color:var(--text-dim);font-size:0.8rem">No payments today</div>';
+    return;
+  }
+  const pct = (n) => data.total ? Math.round((n/data.total)*100) : 0;
+  const statusColors = { WHITELISTED: 'var(--cyan)', QR_WHITELIST: 'var(--cyan)', PAID: '#22c55e', UNPAID: '#ef4444', GRACE: '#eab308' };
+
+  document.getElementById('vehicleStatus').innerHTML = `
+    <div class="visitor-stat">
+      <span class="vl">🟢 Whitelisted</span>
+      <span><span class="vv" style="color:var(--cyan)">${data.whitelisted}</span> <span class="vpct">${pct(data.whitelisted)}%</span></span>
+    </div>
+    <div class="visitor-stat">
+      <span class="vl">💳 Paid</span>
+      <span><span class="vv" style="color:#22c55e">${data.paid}</span> <span class="vpct">${pct(data.paid)}%</span></span>
+    </div>
+    <div class="visitor-stat">
+      <span class="vl">⏳ Grace Period</span>
+      <span><span class="vv" style="color:#eab308">${data.grace}</span> <span class="vpct">${pct(data.grace)}%</span></span>
+    </div>
+    <div class="visitor-stat">
+      <span class="vl">⚠️ Unpaid</span>
+      <span><span class="vv" style="color:#ef4444">${data.unpaid}</span> <span class="vpct">${pct(data.unpaid)}%</span></span>
+    </div>
+    <div class="visitor-stat" style="border-top:1px solid #1e293b;margin-top:4px;padding-top:10px">
+      <span class="vl" style="font-weight:600">Total Vehicles</span>
+      <span class="vv">${data.total}</span>
+    </div>
+  `;
+
+  // Payment providers
+  if (data.providers && data.providers.length > 0) {
+    document.getElementById('paymentProviders').innerHTML = data.providers.map(p => `
+      <div class="visitor-stat">
+        <span class="vl">${p.name}</span>
+        <span><span class="vv" style="color:#22c55e">${p.count}</span> <span class="vpct">£${p.total.toFixed(2)}</span></span>
+      </div>
+    `).join('') + `
+      <div class="visitor-stat" style="border-top:1px solid #1e293b;margin-top:4px;padding-top:10px">
+        <span class="vl" style="font-weight:600">Total Revenue</span>
+        <span class="vv" style="color:#22c55e">£${data.providers.reduce((s,p)=>s+p.total,0).toFixed(2)}</span>
+      </div>
+    `;
+  } else {
+    document.getElementById('paymentProviders').innerHTML = '<div style="color:var(--text-dim);font-size:0.8rem">No payments recorded today</div>';
+  }
+}
+
+// ── Fetch Multi-Storey Status ──
+async function fetchMultiStatus() {
+  try {
+    const resp = await fetch('/api/multi-status/today');
+    return await resp.json();
+  } catch { return null; }
+}
+
+function renderMultiStatus(data) {
+  if (!data || data.error) {
+    document.getElementById('multiPayments').innerHTML = '<div style="color:var(--text-dim);font-size:0.8rem">Unavailable</div>';
+    document.getElementById('multiPasses').innerHTML = '<div style="color:var(--text-dim);font-size:0.8rem">Unavailable</div>';
+    return;
+  }
+  const p = data.payments;
+  document.getElementById('multiPayments').innerHTML = `
+    <div class="visitor-stat">
+      <span class="vl">✅ Paid</span>
+      <span><span class="vv" style="color:#22c55e">${p.paid}</span></span>
+    </div>
+    <div class="visitor-stat">
+      <span class="vl">⏳ Pending</span>
+      <span><span class="vv" style="color:#eab308">${p.pending}</span></span>
+    </div>
+    <div class="visitor-stat" style="border-top:1px solid #1e293b;margin-top:4px;padding-top:10px">
+      <span class="vl" style="font-weight:600">💰 Revenue Today</span>
+      <span class="vv" style="color:#22c55e">£${p.totalRevenue.toFixed(2)}</span>
+    </div>
+    ${p.recentPaid.length > 0 ? '<div style="margin-top:12px;font-size:0.7rem;text-transform:uppercase;letter-spacing:1px;color:var(--text-dim)">Recent Payments</div>' + p.recentPaid.map(r => `
+      <div class="visitor-stat">
+        <span class="vl" style="font-size:0.75rem">${r.vrm} · ${r.duration}</span>
+        <span class="vv" style="font-size:0.9rem;color:#22c55e">£${r.amount}</span>
+      </div>
+    `).join('') : ''}
+  `;
+
+  const ps = data.passes;
+  document.getElementById('multiPasses').innerHTML = `
+    <div class="visitor-stat">
+      <span class="vl">👷 Staff Passes</span>
+      <span class="vv" style="color:var(--cyan)">${ps.staff}</span>
+    </div>
+    <div class="visitor-stat">
+      <span class="vl">🏠 Resident Passes</span>
+      <span class="vv">${ps.residents}</span>
+    </div>
+    <div class="visitor-stat">
+      <span class="vl">🏪 Retailers</span>
+      <span class="vv">${data.retailers}</span>
+    </div>
+    <div class="visitor-stat">
+      <span class="vl">🚫 Blacklisted</span>
+      <span class="vv" style="color:${data.blacklist > 0 ? '#ef4444' : 'var(--text-dim)'}">${data.blacklist}</span>
+    </div>
+    <div class="visitor-stat">
+      <span class="vl">🅿️ Active Sessions</span>
+      <span class="vv">${data.activeSessions}</span>
+    </div>
+  `;
+}
+
+// ── Poll Loop ──
+async function refresh() {
+  await Promise.all([fetchBarrierData(), fetchSurfaceData()]);
+  renderAll();
+  const [visitors, vehicleStatus, multiStatus] = await Promise.all([fetchVisitors(), fetchVehicleStatus(), fetchMultiStatus()]);
+  if (visitors) renderVisitors(visitors);
+  if (vehicleStatus) renderVehicleStatus(vehicleStatus);
+  if (multiStatus) renderMultiStatus(multiStatus);
+}
+
+refresh();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>
